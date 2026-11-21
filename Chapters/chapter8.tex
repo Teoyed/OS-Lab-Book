@@ -259,3 +259,163 @@ $ pstree -p
     \item \texttt{-p}: displays each process's PID alongside its name. %[cite: 1]
     \item This shows the entire system's process tree, starting from the \texttt{init} process (PID~1, usually \texttt{systemd} on modern Linux). %[cite: 1]
 \end{itemize}
+
+%----------------------------------------------------------------------------------------
+%	CHAPTER 8 - HANDS-ON PRACTICES (append at the end of chapter8.tex)
+%----------------------------------------------------------------------------------------
+
+\section{Hands-on Practices}
+Complete the following three practices using the Linux terminal. Record the commands you use, save your programs, and explain the results where requested. Work inside your \texttt{os-lab/} directory.
+
+Most of the programs in these practices are given as incomplete skeletons. Copy each skeleton into a file, replace every \texttt{TODO} comment with working code, then compile and run the program. Several steps ask you to inspect a running program, so keep \textbf{two terminal windows} open: use the first one to run the programs and the second one to run \texttt{pstree} and \texttt{ps}. Programs that sleep can be stopped at any time with \texttt{Ctrl+C}.
+
+\subsection{Practice 1: Creating Processes with \texttt{fork()} and \texttt{wait()}}
+This practice covers \texttt{fork()} and its return values, the copied memory space, \texttt{wait()}, the PID and PPID, and \texttt{pstree}.
+
+Create a directory named \texttt{chapter8-practice}, move into it, and save the following skeleton as \texttt{fork\_wait.c}:
+
+\begin{lstlisting}[language=C]
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+
+int main() {
+    int x = 10;                 // a variable in the process's memory
+    pid_t pid = /* TODO: create a child process */;
+
+    if (pid == 0) {
+        // TODO (child): set x to 20, then print x, getpid(), and getppid()
+    } else if (pid > 0) {
+        // TODO (parent): print x, getpid(), and the child's PID
+    } else {
+        // TODO: report the error with perror
+    }
+    return 0;
+}
+\end{lstlisting}
+
+\begin{enumerate}
+    \item Complete the skeleton, compile it with \texttt{gcc fork\_wait.c -o fork\_wait}, and run it several times. Record the output of each run.
+    \item Make the child call \texttt{sleep(30)} after printing its message. Make the parent call \texttt{wait(NULL)} and then print \texttt{Child finished}. Run the program and, while it is running, use the second terminal to run \texttt{pstree -p \textbar{} grep fork\_wait}. Match the PIDs in the tree with the PIDs printed by the program.
+    \item Comment out the \texttt{wait(NULL)} call and change the sleep time to $5$ seconds. Run the program again and compare when the parent's message, the shell prompt, and the child's message appear.
+\end{enumerate}
+
+Now, answer the following questions:
+\begin{itemize}
+    \item What does \texttt{fork()} return in the child, in the parent, and when it fails?
+    \item What value of \texttt{x} did the parent print after the child changed it, and what does this tell you about the memory space of the two processes?
+    \item Which two PCB fields did you observe in this practice, and how did \texttt{pstree} confirm the relationship between the two processes?
+    \item Why can the order of the output change from one run to another?
+\end{itemize}
+
+\subsection{Practice 2: Replacing a Process with the \texttt{exec()} Family}
+This practice covers \texttt{execvp()}, the unchanged PID, failed \texttt{exec} calls, and the fork-then-exec pattern used by the shell.
+
+Save the following skeleton as \texttt{exec\_demo.c}. The program asks \texttt{sh} to print its own PID, so you can compare it with the PID printed before the \texttt{exec} call:
+
+\begin{lstlisting}[language=C]
+#include <stdio.h>
+#include <unistd.h>
+
+int main() {
+    printf("Before exec: PID = %d\n", getpid());
+
+    char *args[] = {"/bin/sh", "-c", "echo After exec: PID = $$", NULL};
+
+    // TODO: replace this process with the program in args using execvp
+    // TODO: if execvp fails, report the error with perror
+
+    printf("This line is printed only if exec fails\n");
+    return 1;
+}
+\end{lstlisting}
+
+\begin{enumerate}
+    \item Complete the skeleton, compile it, and run it. Compare the two PIDs, and check whether the last message was printed.
+    \item Change the program path in \texttt{args[0]} to a path that does not exist, such as \texttt{/bin/nothere}, and run the program again. Compare the output with the previous run.
+    \item Save the following skeleton as \texttt{launcher.c} and complete it. The child must replace itself with the command in \texttt{args}, and the parent must wait for it and then print \texttt{Command finished}. Run it with \texttt{/bin/ls -l}, then change the command to \texttt{/bin/sleep 20} and use \texttt{pstree -p \textbar{} grep launcher} in the second terminal while it runs.
+\end{enumerate}
+
+\begin{lstlisting}[language=C]
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+
+int main() {
+    char *args[] = {"/bin/ls", "-l", NULL};
+    pid_t pid = fork();
+
+    if (pid == 0) {
+        // TODO (child): replace the child with the command in args;
+        //               if exec fails, call perror and return 1
+    } else if (pid > 0) {
+        // TODO (parent): wait for the child, then print "Command finished"
+    } else {
+        perror("fork failed");
+    }
+    return 0;
+}
+\end{lstlisting}
+
+Now, answer the following questions:
+\begin{itemize}
+    \item Why was the PID the same before and after \texttt{exec}, and what actually changed?
+    \item Why was the last \texttt{printf} not executed in step~1, but executed in step~2?
+    \item In \texttt{launcher.c}, why does the program call \texttt{fork()} before \texttt{exec}? What would happen to the parent if it called \texttt{execvp} directly? What name did \texttt{pstree} show for the child while it was running \texttt{sleep}?
+\end{itemize}
+
+\subsection{Practice 3: Zombies, Orphans, and Context Switching}
+This practice covers zombie and orphan processes, adoption, process states, and the non-deterministic order caused by scheduling.
+
+Save the following three skeletons as \texttt{zombie.c}, \texttt{orphan.c}, and \texttt{ctx.c}, and complete them. All three need the same \texttt{include} lines as \texttt{fork\_wait.c}.
+
+\begin{lstlisting}[language=C]
+// zombie.c
+int main() {
+    pid_t pid = fork();
+    if (pid == 0) {
+        printf("Child: PID = %d, exiting now\n", getpid());
+    } else if (pid > 0) {
+        printf("Parent: sleeping without calling wait()\n");
+        // TODO: make the parent sleep for 30 seconds
+    }
+    return 0;
+}
+
+// orphan.c
+int main() {
+    pid_t pid = fork();
+    if (pid == 0) {
+        printf("Child: my parent is %d\n", getppid());
+        // TODO: make the child sleep for 10 seconds
+        printf("Child: my parent is now %d\n", getppid());
+    } else if (pid > 0) {
+        printf("Parent: exiting before the child\n");
+    }
+    return 0;
+}
+
+// ctx.c
+int main() {
+    // TODO: call fork() twice, one call after the other
+    printf("PID = %d, PPID = %d\n", getpid(), getppid());
+    sleep(2);
+    return 0;
+}
+\end{lstlisting}
+
+\begin{enumerate}
+    \item Run \texttt{zombie}. While the parent sleeps, use the second terminal to run \texttt{ps aux \textbar{} grep Z} and find the line of the child. Note its state and its name. Then add a \texttt{wait(NULL)} call in the parent before the \texttt{sleep}, run the program again, and check that the zombie no longer appears.
+    \item Run \texttt{orphan}. Note the parent PID printed before and after the sleep. While the child sleeps, use \texttt{pstree -p \textbar{} grep orphan} in the second terminal to find which process now holds the child. Check whether this process is PID~$1$ or another process, such as a user-level \texttt{systemd} process.
+    \item Run \texttt{ctx} three times and record the order of the printed PIDs in each run. Then change the sleep time to $20$ seconds, run it again, use \texttt{pstree -p \textbar{} grep ctx} in the second terminal, and draw the process tree using the PIDs and PPIDs printed by the program.
+\end{enumerate}
+
+Now, answer the following questions:
+\begin{itemize}
+    \item Which state did the zombie child show in \texttt{ps}, and why does the kernel keep its PCB until the parent calls \texttt{wait()}?
+    \item Which process adopted the orphan, and what did its PPID change from and to?
+    \item Why do two consecutive \texttt{fork()} calls create $4$ processes and not $3$? Why did the output order change between runs?
+    \item Which of the five process states was a process in while it was sleeping, and through which state must it pass before it runs again?
+\end{itemize}
