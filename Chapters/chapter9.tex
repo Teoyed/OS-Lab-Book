@@ -268,32 +268,128 @@ int main() {
     \item Correctness is guaranteed, at the cost of a small performance overhead -- every other thread has to wait its turn instead of running freely. %[cite: 6]
 \end{itemize}
 
-% \newpage %[cite: 6]
-% \section{Hands-on Tasks} %[cite: 6]
-% This assignment should be completed in class and graded by the course instructor or teaching assistants. %[cite: 6]
+\newpage
 
-% \textbf{Task 1:}\\ %[cite: 6]
-% Create two threads. One prints \texttt{"Hello"} and the other prints \texttt{"World"}, 5 times each. %[cite: 6]
-% \begin{itemize}
-%     \item Each thread should print its message 5 times with a slight delay (\texttt{sleep(1)}). %[cite: 6]
-%     \item Ensure \texttt{main} waits for both threads to finish before exiting. %[cite: 6]
-% \end{itemize}
+%----------------------------------------------------------------------------------------
+%	CHAPTER 9 - HANDS-ON PRACTICES (append at the end of chapter9.tex)
+%----------------------------------------------------------------------------------------
 
-% \vspace{0.5cm} %[cite: 6]
+\section{Hands-on Practices}
+Complete the following three practices using the Linux terminal. Record the commands you use, save your programs, and explain the results where requested. Work inside your \texttt{os-lab/} directory.
 
-% \textbf{Task 2:}\\ %[cite: 6]
-% Use two threads to compute the sum of two halves of a given array, then compute the total sum in \texttt{main}. %[cite: 6]
-% \begin{itemize}
-%     \item Split the array into two (roughly equal) halves and give each thread its own start index and length -- for example, by passing a small \texttt{struct} to each thread via \texttt{pthread\_create}'s argument pointer. %[cite: 6]
-%     \item Have each thread store its partial sum somewhere \texttt{main} can read after joining both threads (e.g.\ through that same struct, or a return value passed via \texttt{pthread\_exit}). %[cite: 6]
-% \end{itemize}
+Each practice uses one short program, given as a template. The template contains only the includes, the global variables that have nothing to do with threads, and the overall structure. Copy the template into a file and write the code described by each \texttt{TODO} comment, using the examples in this chapter as a reference. Compile every program with the \texttt{-pthread} flag, for example \texttt{gcc -pthread threads.c -o threads}. Some steps ask you to inspect a running program, so keep \textbf{two terminal windows} open: use the first one to run the programs and the second one to run \texttt{pstree}. Programs that sleep can be stopped at any time with \texttt{Ctrl+C}.
 
-% \vspace{0.5cm} %[cite: 6]
+\subsection{Practice 1: Creating and Joining Threads}
+This practice covers \texttt{pthread\_create()}, \texttt{pthread\_join()}, \texttt{pthread\_exit()}, \texttt{pthread\_self()}, the thread function signature, and the fact that all threads belong to one process.
 
-% \textbf{Task 3:}\\ %[cite: 6]
-% Create 5 threads that each increment a shared counter 1000 times, using a \texttt{mutex} for synchronization.\\ %[cite: 6]
-% \textbf{Objective:} understand race conditions and synchronization with \texttt{pthread\_mutex\_t}. %[cite: 6]
-% \begin{itemize}
-%     \item It makes sense to use a global counter variable, protected by a global mutex. %[cite: 6]
-%     \item At the end, print the final value (it should be exactly 5000). %[cite: 6]
-% \end{itemize}
+Create a directory named \texttt{chapter9-practice}, move into it, and save the following template as \texttt{threads.c}:
+
+\begin{lstlisting}[language=C]
+#include <pthread.h>
+#include <stdio.h>
+#include <unistd.h>
+
+// TODO: write a thread function named say(). It receives a message as its
+//       argument and prints it 5 times, each time together with the PID and
+//       the thread ID, with sleep(1) between the prints. It ends the thread
+//       with pthread_exit.
+
+int main() {
+    // TODO: declare two thread variables
+    // TODO: create two threads that run say, with the messages "Hello" and "World"
+    // TODO: wait for both threads to finish
+    return 0;
+}
+\end{lstlisting}
+
+\begin{enumerate}
+    \item Complete the template, compile it with \texttt{-pthread}, and run it. Compare the PIDs and the thread IDs in the output. Then change the way the thread function ends, from \texttt{pthread\_exit} to a plain \texttt{return}, and check that the program behaves the same. Finally, compile the program once without \texttt{-pthread} and note whether you get an error.
+    \item Change the loop to $20$ iterations and run the program again. While it runs, use the second terminal to run \texttt{pstree -p \textbar{} grep threads}. Compare the PID in the tree with the PID printed by the program, and count the threads shown.
+    \item Comment out both \texttt{pthread\_join} calls, then compile and run the program again. Compare the output with the previous runs. Restore the calls afterwards.
+\end{enumerate}
+
+Now, answer the following questions:
+\begin{itemize}
+    \item Why did all the lines show the same PID but different thread IDs? What does this tell you about what threads share and what they keep private?
+    \item What did \texttt{pstree} show for the threads, and how is it different from the tree of a program that uses \texttt{fork()}?
+    \item What happened when you removed \texttt{pthread\_join}, and why?
+    \item What does \texttt{pthread\_detach()} do, and why can a detached thread not be joined? Was the \texttt{-pthread} flag required on your system, and why should you still use it?
+\end{itemize}
+
+\subsection{Practice 2: Sharing Memory and Dividing Work}
+This practice covers shared memory between threads, passing data to a thread through its argument, and dividing a job between threads.
+
+Save the following template as \texttt{array\_sum.c}. Each thread adds one half of a shared array and stores its result in a shared array of partial sums:
+
+\begin{lstlisting}[language=C]
+#include <pthread.h>
+#include <stdio.h>
+
+int numbers[100];
+long sums[2];                   // one partial sum per thread
+
+// TODO: write a thread function named half_sum(). It receives 0 or 1 as its
+//       argument and adds the 50 numbers of that half (the first half for 0,
+//       the second half for 1) into sums[0] or sums[1].
+
+int main() {
+    for (int i = 0; i < 100; i++)
+        numbers[i] = i + 1;
+
+    // TODO: declare an array of two thread variables
+    // TODO: create two threads that run half_sum, passing 0 to the first and 1 to the second
+    // TODO: wait for both threads to finish
+
+    printf("Total: %ld\n", sums[0] + sums[1]);
+    return 0;
+}
+\end{lstlisting}
+
+\begin{enumerate}
+    \item Complete the template, compile it, and run it. Verify that the total is correct by calculating the sum of the numbers $1$ to $100$ yourself. (Hint: the argument of a thread function is a \texttt{void*}, so you need to convert it back to a number inside the function.)
+    \item Print \texttt{sums[0]} and \texttt{sums[1]} separately in \texttt{main}, and explain how \texttt{main} can read values that were written by other threads.
+    \item Change the program to use $4$ threads instead of $2$, so each thread adds $25$ numbers. Use \texttt{for} loops to create and join the threads.
+\end{enumerate}
+
+Now, answer the following questions:
+\begin{itemize}
+    \item Why can \texttt{main} read the values written by the threads, while the parent in Chapter~\ref{ch:processes} could not see the change made by its child? Which parts of a process are shared by its threads, and which are private to each thread?
+    \item How does each thread receive its data, and how does \texttt{main} get the results back?
+    \item Why does this program not need a mutex, even though the threads share the same arrays?
+\end{itemize}
+
+\subsection{Practice 3: Race Conditions and Mutexes}
+This practice covers lost updates, the critical section, and \texttt{pthread\_mutex\_init()}, \texttt{pthread\_mutex\_lock()}, \texttt{pthread\_mutex\_unlock()}, and \texttt{pthread\_mutex\_destroy()}. Save the following template as \texttt{race.c}:
+
+\begin{lstlisting}[language=C]
+#include <pthread.h>
+#include <stdio.h>
+
+int counter = 0;
+
+// TODO (step 2): declare a mutex and initialize it
+
+// TODO: write a thread function named worker(). It increases counter
+//       1000000 times. (Step 2: protect every increase with the mutex.)
+
+int main() {
+    // TODO: declare two thread variables
+    // TODO: create two threads that run worker, then wait for both
+
+    printf("Final counter: %d\n", counter);
+    return 0;
+}
+\end{lstlisting}
+
+\begin{enumerate}
+    \item Complete the template without the mutex, compile the program \textbf{without} any optimization flag (such as \texttt{-O2}, which can hide the problem), and run it $5$ times. Record the final value of each run. If you always get exactly $2{,}000{,}000$, increase the number of iterations to $10{,}000{,}000$.
+    \item Declare and initialize the mutex with the static initializer, protect the increment with it, and run the program $5$ times. Then initialize the mutex with \texttt{pthread\_mutex\_init} in \texttt{main} instead, add \texttt{pthread\_mutex\_destroy} before \texttt{return}, and use the \texttt{time} command to compare the run time with and without the lock.
+    \item Change the program to use $5$ threads that each increment the counter $1000$ times, using an array of threads and \texttt{for} loops. Confirm that the result is always $5000$.
+\end{enumerate}
+
+Now, answer the following questions:
+\begin{itemize}
+    \item Why was the final value smaller than $2{,}000{,}000$ without the mutex? Describe a lost update using the three steps of \texttt{counter++}.
+    \item What is the critical section in this program, and what happens to a thread that tries to lock a mutex held by another thread?
+    \item How much slower was the version with the mutex, and why is this cost worth paying?
+\end{itemize}
