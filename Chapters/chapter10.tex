@@ -473,25 +473,158 @@ Unlike standard pipes, sockets natively enable \textbf{simultaneous} and \textbf
 
 \textbf{Note:} full socket programming (writing a working client and server) involves enough networking background to deserve its own dedicated lab; this section is here so the vocabulary and function names above are recognizable when you get there, and so you can see where sockets fit relative to every other IPC mechanism in this chapter.
 
-% \newpage
-% \section{Hands-on Tasks}
-% This assignment should be completed in class and graded by the course instructor or teaching assistants.
+\newpage
+%----------------------------------------------------------------------------------------
+%	CHAPTER 10 - HANDS-ON PRACTICES (append at the end of chapter10.tex)
+%----------------------------------------------------------------------------------------
 
-% \textbf{Task 1: Pipes}\\
-% Write a program using \texttt{pipe()} and \texttt{fork()} where the child sends a sentence to the parent, and the parent prints the sentence with every word reversed.
+\section{Hands-on Practices}
+Complete the following three practices using the Linux terminal. Record the commands you use, save your programs, and explain the results where requested. Work inside your \texttt{os-lab/} directory.
 
-% \vspace{0.4cm}
-% \textbf{Task 2: FIFOs}\\
-% Write two separate programs, \texttt{writer.c} and \texttt{reader.c}, that communicate through a named pipe called \texttt{/tmp/lab\_fifo}. Run them in two different terminals and confirm the message transfers correctly.
+Each program below is given as a short template. The template contains only the includes and the overall structure. Copy it into a file and write the code described by each \texttt{TODO} comment, using the examples in this chapter as a reference. Many steps need a running program to be inspected or signaled from outside, so keep \textbf{two terminal windows} open: use the first one to run the programs and the second one to run the other commands. A program that waits can be stopped at any time with \texttt{Ctrl+C}.
 
-% \vspace{0.4cm}
-% \textbf{Task 3: Message Queues}\\
-% Extend the message queue example so the parent sends two messages with different \texttt{mtype} values, and the child receives only the message of one specific type -- printing which one it got.
+\subsection{Practice 1: Pipes and FIFOs}
+This practice covers anonymous pipes between related processes, FIFOs between unrelated processes, and the difference between the two.
 
-% \vspace{0.4cm}
-% \textbf{Task 4: Shared Memory}\\
-% Write a shared-memory program where the parent writes an array of 10 integers, and the child reads the array and prints their sum. Use \texttt{sleep()} in the child to ensure the parent writes first, as in the example.
+Create a directory named \texttt{chapter10-practice}, move into it, and save the following template as \texttt{pipe.c}:
 
-% \vspace{0.4cm}
-% \textbf{Task 5: Signals}\\
-% Write a program that registers a handler for \texttt{SIGUSR1} and increments a counter each time the signal is received, printing the new count. From another terminal, send it the signal several times with \texttt{kill -SIGUSR1 <PID>} and confirm the count increases correctly.
+\begin{lstlisting}[language=C]
+#include <stdio.h>
+#include <unistd.h>
+#include <string.h>
+#include <sys/wait.h>
+
+int main() {
+    // TODO: declare an array for the two file descriptors and create the pipe
+    // TODO: fork. In the child: close the unused end, write a sentence
+    //       into the pipe, then close the write end.
+    //       In the parent: close the unused end, read the sentence into a
+    //       buffer, print it, then wait for the child.
+    return 0;
+}
+\end{lstlisting}
+
+Save the following template as \texttt{writer.c}:
+
+\begin{lstlisting}[language=C]
+#include <stdio.h>
+#include <fcntl.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/stat.h>
+
+int main() {
+    // TODO: create a FIFO named "myfifo" with permissions 0666
+    // TODO: open it for writing, write a message, and close it
+    // TODO: remove the FIFO's name from the file system
+    return 0;
+}
+\end{lstlisting}
+
+\begin{enumerate}
+    \item Complete \texttt{pipe.c}, compile it, and run it. Here the \textbf{child} sends the sentence and the \textbf{parent} prints it, which is the opposite direction of the example in this chapter.
+    \item Without writing any C code, create a FIFO from the shell with \texttt{mkfifo myfifo}, and look at it with \texttt{ls -l myfifo}. In the first terminal run \texttt{cat myfifo}, and notice that it waits. In the second terminal run \texttt{echo hello > myfifo}, and see what happens in both terminals. Remove the FIFO with \texttt{rm myfifo}.
+    \item Complete \texttt{writer.c} and compile it. Run \texttt{./writer} in the first terminal and notice that it waits. While it waits, run \texttt{ls -l myfifo} and then \texttt{cat myfifo} in the second terminal. Check that the message appears and that the FIFO is gone after the writer finishes.
+\end{enumerate}
+
+Now, answer the following questions:
+\begin{itemize}
+    \item Which end of the pipe did each process close in \texttt{pipe.c}, and why must data flow in only one direction through a pipe?
+    \item What file type and size did \texttt{ls -l} show for the FIFO, and where does the data actually live while it is being transferred?
+    \item Why did \texttt{writer} wait when you started it, and when did it continue?
+    \item Why can \texttt{pipe.c} not be used to connect two programs started from separate terminals, while a FIFO can?
+\end{itemize}
+
+\subsection{Practice 2: Message Queues and Shared Memory}
+This practice covers System V message queues with typed messages, the persistence of kernel objects, and shared memory with its synchronization problem.
+
+Both programs need a file for \texttt{ftok}. Create them with \texttt{touch msgfile} and \texttt{touch shmfile.txt}. Save the following template as \texttt{msg.c}:
+
+\begin{lstlisting}[language=C]
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/ipc.h>
+#include <sys/msg.h>
+#include <sys/wait.h>
+
+// TODO: define the message structure (the message type must come first)
+
+int main() {
+    // TODO: create a key with ftok using the file "msgfile",
+    //       then create or get the message queue with msgget
+    // TODO: fork. Parent: send a message of type 1 and a message of
+    //       type 2, wait for the child, then remove the queue.
+    //       Child: receive only the message of type 2 and print it.
+    return 0;
+}
+\end{lstlisting}
+
+Save the following template as \texttt{shm.c}:
+
+\begin{lstlisting}[language=C]
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/ipc.h>
+#include <sys/shm.h>
+#include <sys/wait.h>
+
+int main() {
+    // TODO: create a key with ftok using the file "shmfile.txt",
+    //       then get a shared memory segment large enough for 10 integers
+    // TODO: fork. Parent: attach the segment, write the numbers 1 to 10
+    //       into it, detach, wait for the child, then remove the segment.
+    //       Child: sleep(1), attach the segment, print the sum of the 10
+    //       numbers, then detach.
+    return 0;
+}
+\end{lstlisting}
+
+\begin{enumerate}
+    \item Complete \texttt{msg.c}, compile it, and run it. Check that the child prints only the message of type $2$. Then swap the two types and run the program again.
+    \item Comment out the line that removes the queue and run the program again. Use \texttt{ipcs -q} to check that the queue still exists, and note how many messages it still holds. Remove it with \texttt{ipcrm -q} followed by its ID, and then restore the removal line.
+    \item Complete \texttt{shm.c}, compile it, and run it. Check that the sum is correct. Then comment out the \texttt{sleep(1)} in the child, and run the program $10$ times. Record how many times the result was wrong.
+\end{enumerate}
+
+Now, answer the following questions:
+\begin{itemize}
+    \item What is the purpose of \texttt{ftok}, and why must both processes use the same key?
+    \item Which message stayed in the queue in step~2, and why did the queue still exist after the program ended? How is this different from a pipe?
+    \item What went wrong in step~3 without \texttt{sleep(1)}, and which mechanisms would you use in real code instead?
+    \item Why is shared memory the fastest of these methods?
+\end{itemize}
+
+\subsection{Practice 3: Signals and Choosing a Mechanism}
+This practice covers signal handlers, the default actions of signals, and the signal that cannot be caught. Save the following template as \texttt{signals.c}:
+
+\begin{lstlisting}[language=C]
+#include <stdio.h>
+#include <signal.h>
+#include <unistd.h>
+
+int count = 0;
+
+// TODO: write a handler function that increases count and prints its new value
+
+int main() {
+    // TODO: register the handler for SIGUSR1
+    printf("PID = %d\n", getpid());
+    while (1)
+        pause();
+}
+\end{lstlisting}
+
+\begin{enumerate}
+    \item Complete the template, compile it, and run it. From the second terminal, send the signal $5$ times with \texttt{kill -SIGUSR1} followed by the PID, and check that the counter increases correctly.
+    \item Register the same handler for \texttt{SIGINT} as well. Run the program again, press \texttt{Ctrl+C} several times, and observe what happens. Then stop the program from the second terminal using \texttt{kill} followed by the PID, with no signal name.
+    \item Try to register the handler for \texttt{SIGKILL} too, and check what \texttt{signal()} returns. Run the program and send \texttt{kill -SIGKILL} followed by the PID from the second terminal.
+\end{enumerate}
+
+Now, answer the following questions:
+\begin{itemize}
+    \item What did \texttt{Ctrl+C} do before and after you registered a handler for \texttt{SIGINT}? Which signal does \texttt{kill} send when you give it no signal name, and what is its default action?
+    \item What happened to the program in step~3, and why does the operating system not allow \texttt{SIGKILL} to be caught?
+    \item After the handler returned, what did the program do next, and why does \texttt{pause()} not waste CPU time?
+    \item Signals carry no data. Why are they still considered a form of IPC?
+    \item Which mechanism from this chapter would you choose in each case, and why? (a) A parent sends a short message to its child. (b) Two unrelated programs on one machine exchange a text message. (c) A receiver wants to pick messages by type. (d) Two processes exchange a large amount of data as fast as possible. (e) One process only needs to notify another that an event happened. (f) Two processes on different machines communicate.
+\end{itemize}
